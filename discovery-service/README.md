@@ -188,7 +188,8 @@ grpcurl -vv -proto v1alpha1/server/cluster.proto \
     sidero.discovery.server.Cluster/List
 ```
 
-where `$clusterId` - actual cluster identifier.
+where `$clusterId` - actual cluster identifier (base64 string,
+`machine.discovery.config.cluster.id`).
 
 ## Probing with discovery-probe
 

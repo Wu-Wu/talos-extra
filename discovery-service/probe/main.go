@@ -33,7 +33,9 @@ Commands:
 
 Common flags:
   --endpoint URL        service endpoint, https://host[:port] or host:443 (default)
-  --cluster-id ID       cluster to inspect (required for who/watch)
+  --cluster-id B64    cluster discovery ID; a base64 string from
+                        machine.discovery.config.cluster.id (required for
+                        who/watch)
   --cluster-secret B64  base64 cluster discovery secret; when set, who/watch
                         decrypt affiliate data and endpoints (keep the secret
                         off shared machines: command lines are visible in ps)
@@ -42,8 +44,8 @@ Common flags:
 
 Examples:
   discovery-probe hello --endpoint discovery.example.net
-  discovery-probe who --endpoint discovery.example.net --cluster-id <id>
-  discovery-probe who --endpoint discovery.example.net --cluster-id <id> \
+  discovery-probe who --endpoint discovery.example.net --cluster-id <base64-id>
+  discovery-probe who --endpoint discovery.example.net --cluster-id <base64-id> \
       --cluster-secret <base64>
   discovery-probe selftest --endpoint http://localhost:3000
 `
@@ -98,7 +100,7 @@ func registerCommon(fs *flag.FlagSet, withCluster bool) *commonFlags {
 	fs.BoolVar(&f.insecure, "insecure", false, "plain-text h2c endpoint")
 	fs.Var(&f.timeout, "timeout", "per-step timeout (default 30s)")
 	if withCluster {
-		fs.StringVar(&f.clusterID, "cluster-id", "", "cluster ID to inspect (required)")
+		fs.StringVar(&f.clusterID, "cluster-id", "", "cluster discovery ID to inspect (base64, from machine.discovery.config.cluster.id)")
 		fs.StringVar(&f.secret, "cluster-secret", "", "base64 cluster discovery secret; decodes affiliate payloads")
 	}
 	return f
