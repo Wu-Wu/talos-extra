@@ -135,6 +135,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: probe-binaries
+          path: bin
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -150,10 +156,19 @@ jobs:
           Container image for this release (multi-arch amd64+arm64):
           - \`$IMAGE_GHCR:$TAG\`
           - \`$IMAGE_GHCR:latest\`
+
+          Static binaries (linux/amd64, linux/arm64) are attached to this release.
           EOF
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
           else
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "discovery-probe $TAG" --notes-file notes.md
           fi
+        shell: bash
+
+      - name: Attach static binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "${TAG#probe/}" bin/discovery-probe-linux-* --clobber -R "$GITHUB_REPOSITORY"
         shell: bash
