@@ -32,14 +32,19 @@ Commands:
   version    Print the version
 
 Common flags:
-  --endpoint URL   service endpoint, https://host[:port] or host:443 (default)
-  --cluster-id ID  cluster to inspect (required for who/watch)
-  --timeout D      overall per-step timeout (default 30s)
-  --insecure       plain-text h2c endpoint (no TLS); http:// implies it
+  --endpoint URL        service endpoint, https://host[:port] or host:443 (default)
+  --cluster-id ID       cluster to inspect (required for who/watch)
+  --cluster-secret B64  base64 cluster discovery secret; when set, who/watch
+                        decrypt affiliate data and endpoints (keep the secret
+                        off shared machines: command lines are visible in ps)
+  --timeout D           overall per-step timeout (default 30s)
+  --insecure            plain-text h2c endpoint (no TLS); http:// implies it
 
 Examples:
   discovery-probe hello --endpoint discovery.example.net
   discovery-probe who --endpoint discovery.example.net --cluster-id <id>
+  discovery-probe who --endpoint discovery.example.net --cluster-id <id> \
+      --cluster-secret <base64>
   discovery-probe selftest --endpoint http://localhost:3000
 `
 
@@ -81,6 +86,7 @@ func main() {
 type commonFlags struct {
 	endpoint  string
 	clusterID string
+	secret    string
 	timeout   durationFlag
 	insecure  bool
 }
@@ -93,6 +99,7 @@ func registerCommon(fs *flag.FlagSet, withCluster bool) *commonFlags {
 	fs.Var(&f.timeout, "timeout", "per-step timeout (default 30s)")
 	if withCluster {
 		fs.StringVar(&f.clusterID, "cluster-id", "", "cluster ID to inspect (required)")
+		fs.StringVar(&f.secret, "cluster-secret", "", "base64 cluster discovery secret; decodes affiliate payloads")
 	}
 	return f
 }
