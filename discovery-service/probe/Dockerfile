@@ -4,7 +4,7 @@ ARG VERSION=dev
 FROM gcr.io/distroless/static:nonroot
 ARG TARGETARCH
 ARG VERSION
-COPY discovery-probe-linux-${TARGETARCH} /discovery-probe
+COPY bin/discovery-probe-linux-${TARGETARCH} /discovery-probe
 LABEL org.opencontainers.image.source="https://github.com/Wu-Wu/talos-extra" \
       org.opencontainers.image.description="Probe CLI for Talos Discovery Service" \
       org.opencontainers.image.version="${VERSION}" \
