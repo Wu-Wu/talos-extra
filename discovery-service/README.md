@@ -188,7 +188,8 @@ grpcurl -vv -proto v1alpha1/server/cluster.proto \
     sidero.discovery.server.Cluster/List
 ```
 
-where `$clusterId` - actual cluster identifier.
+where `$clusterId` - actual cluster identifier (base64 string,
+`machine.discovery.config.cluster.id`).
 
 ## Probing with discovery-probe
 
@@ -202,6 +203,12 @@ discovery-probe hello --endpoint discovery.v.zyxmasta.net
 
 # which nodes are registered in the cluster
 discovery-probe who --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId"
+
+# the same with payloads decrypted: adds TYPE/OS/HOSTNAME/ADDRESSES/ENDPOINTS
+# columns (--cluster-secret is machine.discovery.config.cluster.secret, base64;
+# the service itself never sees the secret, decoding happens in the probe)
+discovery-probe who --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId" \
+    --cluster-secret "$clusterSecret"
 
 # follow node join/leave events live (--until 10m to self-stop)
 discovery-probe watch --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId"

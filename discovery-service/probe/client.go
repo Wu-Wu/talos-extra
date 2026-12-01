@@ -125,6 +125,7 @@ type affiliateEvent struct {
 	ID        string
 	DataLen   int
 	Endpoints int
+	aff       *pb.Affiliate // raw payload, for optional decoding
 }
 
 // openWatch starts the Watch stream; the first stream message is the full
@@ -169,6 +170,7 @@ func (s *watchState) apply(resp *pb.WatchResponse) []affiliateEvent {
 			ID:        a.GetId(),
 			DataLen:   len(a.GetData()),
 			Endpoints: len(a.GetEndpoints()),
+			aff:       a,
 		})
 	}
 	if s.first {
