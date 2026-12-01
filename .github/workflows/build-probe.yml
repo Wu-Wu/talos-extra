@@ -37,6 +37,8 @@ jobs:
       packages: write   # only used on the release path (publish reuses this job's artifacts)
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # git describe needs the probe/v* tags for the version string
 
       - name: Vet and unit tests
         run: make vet test
