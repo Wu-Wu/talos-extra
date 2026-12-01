@@ -51,7 +51,16 @@ jobs:
         shell: bash
 
       - name: Cross-compile release binaries
-        run: make linux
+        run: |
+          set -euo pipefail
+          # on tags pin the version to the tag itself; command-line make vars
+          # beat the Makefile's git-describe fallback (checkout does not fetch
+          # tags by default)
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            make linux "VERSION=${GITHUB_REF_NAME#probe/}"
+          else
+            make linux
+          fi
         working-directory: discovery-service/probe
         shell: bash
 
