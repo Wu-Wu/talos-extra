@@ -1,0 +1,157 @@
+name: Build probe
+
+# discovery-service/probe: a Go CLI probing Talos Discovery Service.
+# Test builds on pull_request/workflow_dispatch run the toolchain in golang
+# containers (vet, unit tests, selftest against a throwaway discovery-service)
+# and cross-compile amd64+arm64 binaries; nothing is published.
+# Release: git tag push probe/vX.Y.Z -> multi-arch image
+# ghcr.io/wu-wu/discovery-probe (<tag> and latest, built-in GITHUB_TOKEN)
+# and a GitHub release.
+
+on:
+  push:
+    tags:
+      - probe/v*
+  pull_request:
+    branches: ["main"]
+    paths:
+      - discovery-service/probe/**
+      - .github/workflows/build-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wu-wu/discovery-probe
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    name: build
+    permissions:
+      packages: write   # only used on the release path (publish reuses this job's artifacts)
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Vet and unit tests
+        run: make vet test
+        working-directory: discovery-service/probe
+        shell: bash
+
+      - name: Selftest against a throwaway discovery-service
+        run: make integration
+        working-directory: discovery-service/probe
+        shell: bash
+
+      - name: Cross-compile release binaries
+        run: make linux
+        working-directory: discovery-service/probe
+        shell: bash
+
+      - name: Smoke the linux/amd64 binary
+        run: |
+          set -euo pipefail
+          cd discovery-service/probe
+          ./bin/discovery-probe-linux-amd64 version
+          ./bin/discovery-probe-linux-amd64 --help >/dev/null
+        shell: bash
+
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-binaries
+          path: discovery-service/probe/bin/discovery-probe-linux-*
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: probe-binaries
+          path: discovery-service/probe/bin
+
+      - name: Login to ghcr.io
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute the release tag
+        id: tag
+        run: echo "tag=${GITHUB_REF_NAME#probe/}" >> "$GITHUB_OUTPUT"
+        shell: bash
+
+      - name: Build and push arch images
+        run: |
+          set -euo pipefail
+          cd discovery-service/probe
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/$arch" \
+              --build-arg "VERSION=${{ steps.tag.outputs.tag }}" \
+              -t "$IMAGE:${{ steps.tag.outputs.tag }}-$arch" --push .
+          done
+        shell: bash
+
+      - name: Compose multi-arch manifest
+        run: |
+          set -euo pipefail
+          docker buildx imagetools create \
+            -t "$IMAGE:${{ steps.tag.outputs.tag }}" \
+            -t "$IMAGE:latest" \
+            "$IMAGE:${{ steps.tag.outputs.tag }}-amd64" "$IMAGE:${{ steps.tag.outputs.tag }}-arm64"
+        shell: bash
+
+      - name: Step summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Images"
+            echo "- ghcr: \`$IMAGE:${{ steps.tag.outputs.tag }}\` (amd64+arm64)"
+            echo '```'
+            docker buildx imagetools inspect "$IMAGE:${{ steps.tag.outputs.tag }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  release:
+    needs: publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TAG="${TAG#probe/}"
+          # heredoc without quotes so $-vars expand; escape markdown backticks
+          cat > notes.md <<EOF
+          discovery-probe \`${TAG}\` - a CLI for probing Talos Discovery Service
+          deployments (handshake, affiliate listing, live watch, selftest).
+
+          Container image for this release (multi-arch amd64+arm64):
+          - \`$IMAGE:$TAG\`
+          - \`$IMAGE:latest\`
+          EOF
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "discovery-probe $TAG" --notes-file notes.md
+          fi
+        shell: bash
