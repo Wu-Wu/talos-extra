@@ -15,13 +15,27 @@ REPOSITORY="${REPOSITORY:-talos/pve-iris}"
 # Custom meminfo-service extension: whitespace-separated candidate registries,
 # the first pullable one wins. The default is the internal registry interface
 # (local builds); CI passes ghcr first and the external interface last.
-MEMINFO_VERSION="v0.1.4"
+# Pinned by manifest-list digest (v0.1.5; identical digest in ghcr and the
+# private registry). MEMINFO_VERSION is informational, kept in sync by hand.
+MEMINFO_VERSION="v0.1.5"
+MEMINFO_DIGEST="sha256:6065b270b0b6b2adaac75a2e911d2a6b811838c1ba32e6f04c2699f1bfcefead"
 MEMINFO_SOURCES="${MEMINFO_SOURCES:-${REGISTRY}/talos/meminfo-service}"
 
+# Pinned by manifest-list digest only (tags kept in comments): tags are
+# mutable upstream, and a moved tag behind a stale tag@digest reference is
+# rejected by docker as inconsistent. Upstream retagged iscsi-tools:v0.2.0
+# with a build against a newer base (NEEDED libcrypto.so.4) and that broke
+# iSCSI on Talos v1.13 nodes. The digests below are the official extension
+# set for Talos v1.13.13 - after bumping the Talos version, regenerate them
+# from ghcr.io/siderolabs/extensions:v<ver> (image-digests file inside that
+# image).
 EXTENSIONS=(
-    "ghcr.io/siderolabs/util-linux-tools:2.42.2"
-    "ghcr.io/siderolabs/iscsi-tools:v0.2.0"
-    "ghcr.io/siderolabs/qemu-guest-agent:11.0.2"
+    # util-linux-tools:2.42.2
+    "ghcr.io/siderolabs/util-linux-tools@sha256:b5f90c0b4904f09e9740e9a19970628832e531a7be40644a8f2dd18fa8336408"
+    # iscsi-tools:v0.2.0
+    "ghcr.io/siderolabs/iscsi-tools@sha256:606a3303545d53aa96a8ced4965821d5e47f4f019a415ac744ec335e8376579c"
+    # qemu-guest-agent:11.0.2
+    "ghcr.io/siderolabs/qemu-guest-agent@sha256:cde06023aa1812c8d98f0d1e75f48cb5a35bd46c952d34a462c9550e7795c895"
     # custom extensions
     # "${REGISTRY}/talos/core-utils:9.11.0"
 )
@@ -34,7 +48,11 @@ Build a Talos installer image (nocloud platform) with the system
 extensions listed in the script, then push it to the registry.
 
 Arguments:
-  VERSION            Talos version to build (default: v1.13.13)
+  VERSION            Talos version to build, optionally with an image
+                     revision suffix -rN (default: v1.13.13). The -rN suffix
+                     only changes the image tag; the Talos build is the base
+                     vX.Y.Z (e.g. v1.13.13-r1 = revision 1 of the v1.13.13
+                     installer image).
 
 Options:
   --arch ARCH        Target architecture: amd64|arm64 (default: amd64)
@@ -90,8 +108,12 @@ while [ $# -gt 0 ]; do
 done
 
 TALOS_VERSION="${TALOS_VERSION:-v1.13.13}"
+# IMAGE_TAG is the tag of the built image; a trailing -rN is an image
+# revision on top of the base Talos version (stripped for the imager).
+IMAGE_TAG="${TALOS_VERSION}"
+TALOS_VERSION="${IMAGE_TAG%%-r*}"
 INSTALLER_FILE="${OUT_DIR}/installer-${ARCH}.tar"
-IMAGE_NAME="${REGISTRY}/${REPOSITORY}:${TALOS_VERSION}"
+IMAGE_NAME="${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}"
 
 echo "Building installer image ${IMAGE_NAME} (arch: ${ARCH})..."
 
@@ -101,8 +123,8 @@ if ! docker info >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! [[ "$TALOS_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "ERROR: version '${TALOS_VERSION}' does not match vX.Y.Z" >&2
+if ! [[ "$IMAGE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-r[0-9]+)?$ ]]; then
+    echo "ERROR: version '${IMAGE_TAG}' does not match vX.Y.Z[-rN]" >&2
     exit 1
 fi
 
@@ -122,15 +144,15 @@ done
 read -ra meminfo_sources <<< "$MEMINFO_SOURCES"
 MEMINFO_IMAGE=""
 for src in "${meminfo_sources[@]}"; do
-    if docker manifest inspect "${src}:${MEMINFO_VERSION}" >/dev/null 2>&1; then
-        MEMINFO_IMAGE="${src}:${MEMINFO_VERSION}"
+    if docker manifest inspect "${src}@${MEMINFO_DIGEST}" >/dev/null 2>&1; then
+        MEMINFO_IMAGE="${src}@${MEMINFO_DIGEST}"
         echo "meminfo-service extension source: ${MEMINFO_IMAGE}"
         break
     fi
     echo "meminfo-service not pullable from ${src}, trying the next source..." >&2
 done
 if [ -z "$MEMINFO_IMAGE" ]; then
-    echo "ERROR: meminfo-service:${MEMINFO_VERSION} not pullable from: ${MEMINFO_SOURCES}" >&2
+    echo "ERROR: meminfo-service ${MEMINFO_VERSION} (${MEMINFO_DIGEST}) not pullable from: ${MEMINFO_SOURCES}" >&2
     exit 1
 fi
 

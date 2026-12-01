@@ -19,6 +19,7 @@ and the custom meminfo-service) and pushes it to the private registry as
 ```bash
 bin/build-installer.sh                  # build v1.13.13 and push
 bin/build-installer.sh v1.13.13         # explicit Talos version
+bin/build-installer.sh v1.13.13-r1      # image revision of v1.13.13
 bin/build-installer.sh --no-push        # build only, do not touch the registry
 bin/build-installer.sh --arch arm64     # arm64 installer
 bin/build-installer.sh --help           # all flags
@@ -35,12 +36,18 @@ Pushing to an existing tag is refused unless `--force` is given.
 ## Updating versions
 
 - Talos version: pass it as the script argument; pick the newest release from
-  <https://github.com/siderolabs/talos/releases>.
-- Extensions: edit the `EXTENSIONS` array. Versions must match the
-  `extensions` tag of the same Talos release
-  (<https://github.com/siderolabs/extensions>): e.g. `util-linux-tools` from
-  the top-level `Pkgfile`, `qemu-guest-agent` from `guest-agents/vars.yaml`,
-  iscsi-tools from `storage/iscsi-tools/vars.yaml`.
+  <https://github.com/siderolabs/talos/releases>. A `-rN` suffix (e.g.
+  `v1.13.13-r1`) tags an image revision on top of the same Talos build -
+  use it instead of overwriting a published tag.
+- Extensions: every extension is pinned by manifest-list digest, not by tag
+  alone. Tags are mutable upstream: the retagged `iscsi-tools:v0.2.0`
+  (built against a newer base needing `libcrypto.so.4`) broke iSCSI on
+  Talos v1.13 nodes. After a Talos version bump, regenerate the digests
+  from the official set of that release:
+  `C=$(docker create --entrypoint /bin/false ghcr.io/siderolabs/extensions:v<ver>); docker cp "$C:/image-digests" . && docker rm -f "$C"` -
+  then take the `iscsi-tools` / `util-linux-tools` / `qemu-guest-agent`
+  lines. The same procedure applies to the custom meminfo-service pin once
+  it is rebuilt for the new version.
 
 ## Example output
 
@@ -52,7 +59,7 @@ Building installer image cr.v.zyxmasta.net/talos/pve-iris:v1.13.13 (arch: amd64)
     util-linux-tools   2.42.2    Sidero Labs
     iscsi-tools        v0.2.0    Sidero Labs
     qemu-guest-agent   11.0.2    Markus Reiter
-    meminfo-service    v0.1.4    Wu-Wu
+    meminfo-service    v0.1.5    Wu-Wu
 ...
 installer container image ready
 output asset path: /out/installer-amd64.tar
