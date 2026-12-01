@@ -14,9 +14,9 @@ on:
       - probe/v*
   pull_request:
     branches: ["main"]
-    paths:
-      - discovery-service/probe/**
-      - .github/workflows/build-probe.yml
+    # no paths filter: the `build` context is a required status check in the
+    # repo ruleset, and a filtered workflow never reports it on PRs outside
+    # those paths - such PRs would stay blocked forever
   workflow_dispatch:
 
 permissions:
