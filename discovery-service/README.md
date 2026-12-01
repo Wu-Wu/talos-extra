@@ -189,3 +189,27 @@ grpcurl -vv -proto v1alpha1/server/cluster.proto \
 ```
 
 where `$clusterId` - actual cluster identifier.
+
+## Probing with discovery-probe
+
+The `probe/` directory contains `discovery-probe`, a Go CLI that automates the
+checks above (released as the multi-arch image `ghcr.io/wu-wu/discovery-probe`,
+tagged `probe/v*`; build locally with `make linux`, Docker only).
+
+```bash
+# handshake; prints the client IP as the service sees it
+discovery-probe hello --endpoint discovery.v.zyxmasta.net
+
+# which nodes are registered in the cluster
+discovery-probe who --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId"
+
+# follow node join/leave events live (--until 10m to self-stop)
+discovery-probe watch --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId"
+
+# full round-trip (synthetic create/watch/delete/TTL on a throwaway cluster
+# ID, no trace left after the TTL expires); non-zero exit on any failure
+discovery-probe selftest --endpoint discovery.v.zyxmasta.net
+```
+
+`selftest` is the quickest end-to-end proof that TLS termination, the gRPC
+proxying and the service itself all work together - no `grpcurl` setup needed.
