@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/wu-wu/discovery-probe
+  IMAGE_GHCR: ghcr.io/wu-wu/discovery-probe
 
 jobs:
   build:
@@ -101,7 +101,7 @@ jobs:
           for arch in amd64 arm64; do
             docker buildx build --platform "linux/$arch" \
               --build-arg "VERSION=${{ steps.tag.outputs.tag }}" \
-              -t "$IMAGE:${{ steps.tag.outputs.tag }}-$arch" --push .
+              -t "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}-$arch" --push .
           done
         shell: bash
 
@@ -109,9 +109,9 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx imagetools create \
-            -t "$IMAGE:${{ steps.tag.outputs.tag }}" \
-            -t "$IMAGE:latest" \
-            "$IMAGE:${{ steps.tag.outputs.tag }}-amd64" "$IMAGE:${{ steps.tag.outputs.tag }}-arm64"
+            -t "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}" \
+            -t "$IMAGE_GHCR:latest" \
+            "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}-amd64" "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}-arm64"
         shell: bash
 
       - name: Step summary
@@ -119,9 +119,9 @@ jobs:
           set -euo pipefail
           {
             echo "## Images"
-            echo "- ghcr: \`$IMAGE:${{ steps.tag.outputs.tag }}\` (amd64+arm64)"
+            echo "- ghcr: \`$IMAGE_GHCR:${{ steps.tag.outputs.tag }}\` (amd64+arm64)"
             echo '```'
-            docker buildx imagetools inspect "$IMAGE:${{ steps.tag.outputs.tag }}"
+            docker buildx imagetools inspect "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
         shell: bash
@@ -146,8 +146,8 @@ jobs:
           deployments (handshake, affiliate listing, live watch, selftest).
 
           Container image for this release (multi-arch amd64+arm64):
-          - \`$IMAGE:$TAG\`
-          - \`$IMAGE:latest\`
+          - \`$IMAGE_GHCR:$TAG\`
+          - \`$IMAGE_GHCR:latest\`
           EOF
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
