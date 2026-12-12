@@ -6,13 +6,13 @@ name: Build installer
 # (+ latest) in ghcr.io/wu-wu/pve-iris (pushed with the built-in GITHUB_TOKEN,
 # no secrets) and a GitHub release with the ghcr addresses.
 # The custom meminfo-service extension is pulled from ghcr with the private
-# registry as the last resort (MEMINFO_SOURCES). Optional private registry
-# (docker_auth): repository variables PVTHUB_HOSTNAME/PVTHUB_USERNAME + secret
-# PVTHUB_PASSWORD. Besides the last-resort extension source it is used on
-# release tags only, for pushing the release manifest; test builds and
-# :latest are never pushed there. The private registry is best-effort and
-# deliberately absent from the release notes; empty PVTHUB_HOSTNAME -> all
-# private steps are skipped.
+# registry as the last resort (MEMINFO_SOURCES). Optional private Harbor
+# registry (robot account): repository variables PVTHUB_HOSTNAME/
+# PVTHUB_USERNAME + secret PVTHUB_TOKEN. Besides the last-resort extension
+# source it is used on release tags only, for pushing the release manifest;
+# test builds and :latest are never pushed there. The private registry is
+# best-effort and deliberately absent from the release notes; empty
+# PVTHUB_HOSTNAME -> all private steps are skipped.
 
 on:
   push:
@@ -32,7 +32,7 @@ concurrency:
 env:
   IMAGE_GHCR: ghcr.io/wu-wu/pve-iris
   # empty PVTHUB_HOSTNAME -> empty string -> private steps are skipped
-  IMAGE_PRIVATE: ${{ vars.PVTHUB_HOSTNAME != '' && format('{0}/talos/pve-iris', vars.PVTHUB_HOSTNAME) || '' }}
+  IMAGE_PRIVATE: ${{ vars.PVTHUB_HOSTNAME != '' && format('{0}/ci-talos/pve-iris', vars.PVTHUB_HOSTNAME) || '' }}
   OUT_DIR: /tmp/out
 
 jobs:
@@ -65,7 +65,7 @@ jobs:
         with:
           registry: ${{ vars.PVTHUB_HOSTNAME }}
           username: ${{ vars.PVTHUB_USERNAME }}
-          password: ${{ secrets.PVTHUB_PASSWORD }}
+          password: ${{ secrets.PVTHUB_TOKEN }}
 
       - name: Build installer (${{ matrix.arch }}, no push)
         env:
@@ -119,7 +119,7 @@ jobs:
         with:
           registry: ${{ vars.PVTHUB_HOSTNAME }}
           username: ${{ vars.PVTHUB_USERNAME }}
-          password: ${{ secrets.PVTHUB_PASSWORD }}
+          password: ${{ secrets.PVTHUB_TOKEN }}
 
       - name: Compose multi-arch manifest
         run: |
