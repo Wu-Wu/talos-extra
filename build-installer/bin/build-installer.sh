@@ -15,10 +15,10 @@ REPOSITORY="${REPOSITORY:-talos/pve-iris}"
 # Custom meminfo-service extension: whitespace-separated candidate registries,
 # the first pullable one wins. The default is the internal registry interface
 # (local builds); CI passes ghcr first and the external interface last.
-# Pinned by manifest-list digest (v0.1.5; identical digest in ghcr and the
+# Pinned by manifest-list digest (v0.1.6; identical digest in ghcr and the
 # private registry). MEMINFO_VERSION is informational, kept in sync by hand.
-MEMINFO_VERSION="v0.1.5"
-MEMINFO_DIGEST="sha256:6065b270b0b6b2adaac75a2e911d2a6b811838c1ba32e6f04c2699f1bfcefead"
+MEMINFO_VERSION="v0.1.6"
+MEMINFO_DIGEST="sha256:b430c477165e8b6ed8f875d58080c9a70d870113aa943aeb3b15a1d70237a7de"
 MEMINFO_SOURCES="${MEMINFO_SOURCES:-${REGISTRY}/talos/meminfo-service}"
 
 # Pinned by manifest-list digest only (tags kept in comments): tags are
@@ -26,16 +26,16 @@ MEMINFO_SOURCES="${MEMINFO_SOURCES:-${REGISTRY}/talos/meminfo-service}"
 # rejected by docker as inconsistent. Upstream retagged iscsi-tools:v0.2.0
 # with a build against a newer base (NEEDED libcrypto.so.4) and that broke
 # iSCSI on Talos v1.13 nodes. The digests below are the official extension
-# set for Talos v1.13.13 - after bumping the Talos version, regenerate them
+# set for Talos v1.14.7 - after bumping the Talos version, regenerate them
 # from ghcr.io/siderolabs/extensions:v<ver> (image-digests file inside that
 # image).
 EXTENSIONS=(
     # util-linux-tools:2.42.2
-    "ghcr.io/siderolabs/util-linux-tools@sha256:b5f90c0b4904f09e9740e9a19970628832e531a7be40644a8f2dd18fa8336408"
+    "ghcr.io/siderolabs/util-linux-tools@sha256:f93f23e96b28e00228cf9a006a15c1648bd5975be989adb1bee6c05c046001a1"
     # iscsi-tools:v0.2.0
-    "ghcr.io/siderolabs/iscsi-tools@sha256:606a3303545d53aa96a8ced4965821d5e47f4f019a415ac744ec335e8376579c"
-    # qemu-guest-agent:11.0.2
-    "ghcr.io/siderolabs/qemu-guest-agent@sha256:cde06023aa1812c8d98f0d1e75f48cb5a35bd46c952d34a462c9550e7795c895"
+    "ghcr.io/siderolabs/iscsi-tools@sha256:584e1d106e424d3e17ddd43bddf892b386748f10d11a9fd024a358f0d42c0a2e"
+    # qemu-guest-agent:11.1.1
+    "ghcr.io/siderolabs/qemu-guest-agent@sha256:c396304665b7aa10ee0d6cc5094c7426025846b06e06f3fa576af48fca75b3a4"
     # custom extensions
     # "${REGISTRY}/talos/core-utils:9.11.0"
 )
@@ -49,7 +49,7 @@ extensions listed in the script, then push it to the registry.
 
 Arguments:
   VERSION            Talos version to build, optionally with an image
-                     revision suffix -rN (default: v1.13.13). The -rN suffix
+                     revision suffix -rN (default: v1.14.7). The -rN suffix
                      only changes the image tag; the Talos build is the base
                      vX.Y.Z (e.g. v1.13.13-r1 = revision 1 of the v1.13.13
                      installer image).
@@ -107,7 +107,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-TALOS_VERSION="${TALOS_VERSION:-v1.13.13}"
+TALOS_VERSION="${TALOS_VERSION:-v1.14.7}"
 # IMAGE_TAG is the tag of the built image; a trailing -rN is an image
 # revision on top of the base Talos version (stripped for the imager).
 IMAGE_TAG="${TALOS_VERSION}"
