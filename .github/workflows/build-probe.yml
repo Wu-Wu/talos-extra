@@ -7,6 +7,11 @@ name: Build probe
 # Release: git tag push probe/vX.Y.Z -> multi-arch image
 # ghcr.io/wu-wu/discovery-probe (<tag> and latest, built-in GITHUB_TOKEN)
 # and a GitHub release.
+# A best-effort copy of the release manifest goes to the optional private
+# Harbor registry (robot account): repository variables PVTHUB_HOSTNAME/
+# PVTHUB_USERNAME + secret PVTHUB_TOKEN, release tags only - no :latest and
+# no test builds there; the private registry is absent from the release
+# notes; empty PVTHUB_HOSTNAME -> both private steps are skipped.
 
 on:
   push:
@@ -28,6 +33,8 @@ concurrency:
 
 env:
   IMAGE_GHCR: ghcr.io/wu-wu/discovery-probe
+  # empty PVTHUB_HOSTNAME -> empty string -> private steps are skipped
+  IMAGE_PRIVATE: ${{ vars.PVTHUB_HOSTNAME != '' && format('{0}/ci-talos/discovery-probe', vars.PVTHUB_HOSTNAME) || '' }}
 
 jobs:
   build:
@@ -100,6 +107,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Login to private registry (best-effort)
+        if: vars.PVTHUB_HOSTNAME != ''
+        continue-on-error: true
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ vars.PVTHUB_HOSTNAME }}
+          username: ${{ vars.PVTHUB_USERNAME }}
+          password: ${{ secrets.PVTHUB_TOKEN }}
+
       - name: Compute the release tag
         id: tag
         run: echo "tag=${GITHUB_REF_NAME#probe/}" >> "$GITHUB_OUTPUT"
@@ -135,6 +151,22 @@ jobs:
             docker buildx imagetools inspect "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - name: Publish private registry manifest (best-effort)
+        if: vars.PVTHUB_HOSTNAME != ''
+        continue-on-error: true   # runs after the summary; a private registry
+                                  # failure must not cut it or fail the pipeline
+        run: |
+          set -euo pipefail
+          # release tags only: no :latest, no test builds in the private
+          # registry; sources are the ghcr arch tags, blobs are copied
+          # cross-registry
+          if ! docker buildx imagetools create \
+              -t "$IMAGE_PRIVATE:${{ steps.tag.outputs.tag }}" \
+              "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}-amd64" "$IMAGE_GHCR:${{ steps.tag.outputs.tag }}-arm64"; then
+            echo "::warning::private registry manifest push failed for ${{ steps.tag.outputs.tag }}"
+          fi
         shell: bash
 
   release:
