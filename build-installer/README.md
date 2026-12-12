@@ -17,9 +17,9 @@ and the custom meminfo-service) and pushes it to the private registry as
 ## Usage
 
 ```bash
-bin/build-installer.sh                  # build v1.13.13 and push
-bin/build-installer.sh v1.13.13         # explicit Talos version
-bin/build-installer.sh v1.13.13-r1      # image revision of v1.13.13
+bin/build-installer.sh                  # build v1.14.7 and push
+bin/build-installer.sh v1.14.7          # explicit Talos version
+bin/build-installer.sh v1.14.7-r1       # image revision of v1.14.7
 bin/build-installer.sh --no-push        # build only, do not touch the registry
 bin/build-installer.sh --arch arm64     # arm64 installer
 bin/build-installer.sh --help           # all flags
@@ -53,22 +53,22 @@ Pushing to an existing tag is refused unless `--force` is given.
 
 ```text
 $ bin/build-installer.sh
-Building installer image harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13 (arch: amd64)...
+Building installer image harbor.v.zyxmasta.net/talos/pve-iris:v1.14.7 (arch: amd64)...
 ...
     NAME               VERSION   AUTHOR
     util-linux-tools   2.42.2    Sidero Labs
     iscsi-tools        v0.2.0    Sidero Labs
-    qemu-guest-agent   11.0.2    Markus Reiter
-    meminfo-service    v0.1.5    Wu-Wu
+    qemu-guest-agent   11.1.1    Markus Reiter
+    meminfo-service    v0.1.6    Wu-Wu
 ...
 installer container image ready
 output asset path: /out/installer-amd64.tar
 Installer tar ready: /tmp/out/installer-amd64.tar
 Pushing installer image to registry...
-Loaded image tag in tar: ghcr.io/siderolabs/installer-base:v1.13.13
+Loaded image: ghcr.io/siderolabs/installer-base:v1.14.7
 ...
 Pushed digest: harbor.v.zyxmasta.net/talos/pve-iris@sha256:...
-Image available at: harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13
+Image available at: harbor.v.zyxmasta.net/talos/pve-iris:v1.14.7
 Usage:
-$ talosctl -n node_name upgrade -i harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13
+$ talosctl -n node_name upgrade -i harbor.v.zyxmasta.net/talos/pve-iris:v1.14.7
 ```
