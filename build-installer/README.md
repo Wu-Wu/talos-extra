@@ -3,14 +3,14 @@
 Builds a `nocloud` Talos installer image with the system extensions listed
 in `bin/build-installer.sh` (util-linux-tools, iscsi-tools, qemu-guest-agent
 and the custom meminfo-service) and pushes it to the private registry as
-`cr.v.zyxmasta.net/talos/pve-iris:<VERSION>`.
+`harbor.v.zyxmasta.net/talos/pve-iris:<VERSION>`.
 
 ## Prerequisites
 
 - Docker daemon running (the imager and extension images are pulled on
   demand);
-- for the push step: `docker login cr.v.zyxmasta.net` first (or anonymous
-  push allowed); skip pushing entirely with `--no-push`;
+- for the push step: `docker login harbor.v.zyxmasta.net` with an account
+  allowed to push `talos/pve-iris`; skip pushing entirely with `--no-push`;
 - no sudo required; the build runs on both Linux and macOS (amd64 builds on
   Apple Silicon run the amd64 imager under emulation).
 
@@ -53,7 +53,7 @@ Pushing to an existing tag is refused unless `--force` is given.
 
 ```text
 $ bin/build-installer.sh
-Building installer image cr.v.zyxmasta.net/talos/pve-iris:v1.13.13 (arch: amd64)...
+Building installer image harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13 (arch: amd64)...
 ...
     NAME               VERSION   AUTHOR
     util-linux-tools   2.42.2    Sidero Labs
@@ -67,8 +67,8 @@ Installer tar ready: /tmp/out/installer-amd64.tar
 Pushing installer image to registry...
 Loaded image tag in tar: ghcr.io/siderolabs/installer-base:v1.13.13
 ...
-Pushed digest: cr.v.zyxmasta.net/talos/pve-iris@sha256:...
-Image available at: cr.v.zyxmasta.net/talos/pve-iris:v1.13.13
+Pushed digest: harbor.v.zyxmasta.net/talos/pve-iris@sha256:...
+Image available at: harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13
 Usage:
-$ talosctl -n node_name upgrade -i cr.v.zyxmasta.net/talos/pve-iris:v1.13.13
+$ talosctl -n node_name upgrade -i harbor.v.zyxmasta.net/talos/pve-iris:v1.13.13
 ```

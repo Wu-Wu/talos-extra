@@ -9,7 +9,7 @@ PUSH=1
 OUT_DIR="${OUT_DIR:-/tmp/out}"
 # CI runners pass PVTHUB_REGISTRY (the externally reachable registry
 # interface); REGISTRY stays the plain override, the internal host the default
-REGISTRY="${PVTHUB_REGISTRY:-${REGISTRY:-cr.v.zyxmasta.net}}"
+REGISTRY="${PVTHUB_REGISTRY:-${REGISTRY:-harbor.v.zyxmasta.net}}"
 REPOSITORY="${REPOSITORY:-talos/pve-iris}"
 
 # Custom meminfo-service extension: whitespace-separated candidate registries,
