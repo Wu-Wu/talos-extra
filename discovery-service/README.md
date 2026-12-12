@@ -210,13 +210,30 @@ discovery-probe who --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId
 discovery-probe who --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId" \
     --cluster-secret "$clusterSecret"
 
+# the cluster flags also read the environment, so the secret stays out of the
+# command line (`ps` shows plain arguments): env:NAME expands to the named
+# variable, and an unset flag falls back to DISCOVERY_CLUSTER_ID /
+# DISCOVERY_CLUSTER_SECRET
+export DISCOVERY_CLUSTER_ID="$clusterId" DISCOVERY_CLUSTER_SECRET="$clusterSecret"
+discovery-probe who --endpoint discovery.v.zyxmasta.net
+discovery-probe who --endpoint discovery.v.zyxmasta.net \
+    --cluster-id env:DISCOVERY_CLUSTER_ID
+
 # follow node join/leave events live (--until 10m to self-stop)
 discovery-probe watch --endpoint discovery.v.zyxmasta.net --cluster-id "$clusterId"
 
+# a private-CA endpoint is trusted via --ca-file (PEM certificate(s)) instead
+# of turning verification off with --insecure
+discovery-probe hello --endpoint discovery.v.zyxmasta.net --ca-file ca.pem
+
 # full round-trip (synthetic create/watch/delete/TTL on a throwaway cluster
-# ID, no trace left after the TTL expires); non-zero exit on any failure
+# ID, no trace left after the TTL expires); non-zero exit on any failure.
+# --fast skips the slow TTL expiry step, turning selftest into a ~1s check
+# suitable for periodic runs
 discovery-probe selftest --endpoint discovery.v.zyxmasta.net
+discovery-probe selftest --endpoint discovery.v.zyxmasta.net --fast
 ```
 
 `selftest` is the quickest end-to-end proof that TLS termination, the gRPC
 proxying and the service itself all work together - no `grpcurl` setup needed.
+For monitoring, run `selftest --fast` on a schedule and alert on its exit code.

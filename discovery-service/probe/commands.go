@@ -27,7 +27,7 @@ func runHello(args []string) error {
 	common := registerCommon(fs, false)
 	_ = fs.Parse(args)
 
-	c, err := dial(common.endpoint, common.insecure)
+	c, err := dial(common.endpoint, common.insecure, common.caFile)
 	if err != nil {
 		return err
 	}
@@ -57,6 +57,9 @@ func runWho(args []string) error {
 	keepWatching := fs.Bool("watch", false, "keep following changes after the snapshot")
 	_ = fs.Parse(args)
 
+	if err := common.resolveEnvRefs(); err != nil {
+		return err
+	}
 	if common.clusterID == "" {
 		return fmt.Errorf("--cluster-id is required")
 	}
@@ -65,7 +68,7 @@ func runWho(args []string) error {
 		return err
 	}
 
-	c, err := dial(common.endpoint, common.insecure)
+	c, err := dial(common.endpoint, common.insecure, common.caFile)
 	if err != nil {
 		return err
 	}
@@ -100,11 +103,14 @@ func runWatch(args []string) error {
 	fs.Var(&until, "until", "exit successfully after this duration (0 = forever)")
 	_ = fs.Parse(args)
 
+	if err := common.resolveEnvRefs(); err != nil {
+		return err
+	}
 	if common.clusterID == "" {
 		return fmt.Errorf("--cluster-id is required")
 	}
 
-	c, err := dial(common.endpoint, common.insecure)
+	c, err := dial(common.endpoint, common.insecure, common.caFile)
 	if err != nil {
 		return err
 	}
@@ -311,6 +317,7 @@ func runSelftest(args []string) error {
 	common := registerCommon(fs, false)
 	ttl := newDuration(5 * time.Second)
 	fs.Var(&ttl, "ttl", "affiliate TTL used for the synthetic entries")
+	fast := fs.Bool("fast", false, "skip the TTL expiry step (for periodic monitoring)")
 	_ = fs.Parse(args)
 
 	suffix := randomSuffix()
@@ -345,13 +352,13 @@ func runSelftest(args []string) error {
 		return err
 	}
 
-	c, err := dial(common.endpoint, common.insecure)
+	c, err := dial(common.endpoint, common.insecure, common.caFile)
 	if err != nil {
 		return err
 	}
 	defer c.close()
 
-	fmt.Printf("selftest against %s (cluster %s, ttl %s)\n", c.conn.Target(), clusterID, ttl.get())
+	fmt.Printf("selftest against %s (cluster %s, ttl %s, fast=%v)\n", c.conn.Target(), clusterID, ttl.get(), *fast)
 
 	// Open the watch first so mutations show up as stream deltas.
 	watchCtx, watchCancel := context.WithCancel(context.Background())
@@ -483,27 +490,31 @@ func runSelftest(args []string) error {
 			}
 			return nil
 		}},
-		{"ttl expiry", func(ctx context.Context) error {
-			// affiliates are dropped by the GC tick after their TTL expires
-			// (discovery-service --gc-interval, default 1m), so the observed
-			// removal lands anywhere in (ttl, ttl + gc-interval]
-			deadline := time.Now().Add(ttl.get() + 90*time.Second)
-			for time.Now().Before(deadline) {
-				live, err := c.list(ctx, clusterID)
-				if err != nil {
-					return err
+	}
+
+	if !*fast {
+		steps = append(steps,
+			step{"ttl expiry", func(ctx context.Context) error {
+				// affiliates are dropped by the GC tick after their TTL expires
+				// (discovery-service --gc-interval, default 1m), so the observed
+				// removal lands anywhere in (ttl, ttl + gc-interval]
+				deadline := time.Now().Add(ttl.get() + 90*time.Second)
+				for time.Now().Before(deadline) {
+					live, err := c.list(ctx, clusterID)
+					if err != nil {
+						return err
+					}
+					if len(live) == 0 {
+						return nil
+					}
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(time.Second):
+					}
 				}
-				if len(live) == 0 {
-					return nil
-				}
-				select {
-				case <-ctx.Done():
-					return ctx.Err()
-				case <-time.After(time.Second):
-				}
-			}
-			return fmt.Errorf("affiliates did not expire within TTL")
-		}},
+				return fmt.Errorf("affiliates did not expire within TTL")
+			}})
 	}
 
 	failed := 0
