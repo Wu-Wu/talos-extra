@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
+	"os"
 	"strings"
 	"time"
 
@@ -51,14 +53,25 @@ type client struct {
 
 // dial connects to the endpoint. Accepted forms: "host", "host:port",
 // "https://host[:port]" (TLS, default port 443), "http://host[:port]" (h2c).
-// Default port is 443 for TLS and 3000 for plain text.
-func dial(endpoint string, forceInsecure bool) (*client, error) {
+// Default port is 443 for TLS and 3000 for plain text. caFile, when set,
+// replaces the system root store with the PEM certificate(s) it contains.
+func dial(endpoint string, forceInsecure bool, caFile string) (*client, error) {
 	target, plain, err := parseEndpoint(endpoint, forceInsecure)
 	if err != nil {
 		return nil, err
 	}
+	if plain && caFile != "" {
+		return nil, fmt.Errorf("--ca-file is meaningless for a plain-text endpoint")
+	}
 
 	creds := credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
+	if caFile != "" {
+		pool, err := loadRootCA(caFile)
+		if err != nil {
+			return nil, err
+		}
+		creds = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool})
+	}
 	if plain {
 		creds = insecure.NewCredentials()
 	}
@@ -68,6 +81,20 @@ func dial(endpoint string, forceInsecure bool) (*client, error) {
 		return nil, fmt.Errorf("connect %s: %w", target, err)
 	}
 	return &client{conn: conn, cluster: pb.NewClusterClient(conn)}, nil
+}
+
+// loadRootCA reads one or more PEM certificates from the file into a root
+// pool (private-CA endpoints without dropping to --insecure).
+func loadRootCA(path string) (*x509.CertPool, error) {
+	pemData, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("ca-file: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemData) {
+		return nil, fmt.Errorf("ca-file: no valid PEM certificate found in %s", path)
+	}
+	return pool, nil
 }
 
 func parseEndpoint(endpoint string, forceInsecure bool) (target string, plain bool, err error) {
