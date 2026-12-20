@@ -1,0 +1,24 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+  settings:
+    errcheck:
+      # Human-facing output writers: a failed print to stdout/stderr
+      # (EPIPE from `| head`, closed tty) is not an operational failure
+      # for a probe CLI; RPC/library errors keep being checked.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    rules:
+      # Test fixtures legitimately use unchecked cleanup calls and
+      # hard-coded keys/hashes; production stays strict.
+      - path: _test\.go
+        linters:
+          - errcheck
+          - gosec
