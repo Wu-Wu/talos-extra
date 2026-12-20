@@ -1,5 +1,6 @@
 # discovery-probe builds entirely inside golang containers (no host Go).
 IMAGE ?= golang:1.26
+LINT_IMAGE ?= golangci/golangci-lint:v2.16.0
 VERSION := $(shell git describe --match 'probe/v*' --always --dirty 2>/dev/null || echo dev)
 VERSION := $(patsubst probe/%,%,$(VERSION))
 
@@ -12,7 +13,7 @@ RUN := docker run --rm -e CGO_ENABLED=0 \
 LDFLAGS := -s -w -X main.version=$(VERSION)
 BINARIES := bin/discovery-probe-linux-amd64 bin/discovery-probe-linux-arm64
 
-.PHONY: all linux test vet fmt tidy image integration clean
+.PHONY: all linux test vet fmt lint tidy image integration clean
 
 all: linux
 
@@ -30,6 +31,10 @@ vet:
 
 fmt:
 	$(RUN) gofmt -l -w /src
+
+## lint: golangci-lint (config in .golangci.yml)
+lint:
+	docker run --rm -v $(PWD):/src -w /src $(LINT_IMAGE) golangci-lint run ./...
 
 tidy:
 	$(RUN) go mod tidy

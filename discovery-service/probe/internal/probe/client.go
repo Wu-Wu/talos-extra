@@ -151,7 +151,7 @@ type Event struct {
 func (c *Client) OpenWatch(ctx context.Context, clusterID string) (pb.Cluster_WatchClient, error) {
 	stream, err := c.cluster.Watch(ctx, &pb.WatchRequest{ClusterId: clusterID})
 	if err != nil {
-		return nil, fmt.Errorf("Watch: %w", err)
+		return nil, fmt.Errorf("watch: %w", err)
 	}
 	return stream, nil
 }

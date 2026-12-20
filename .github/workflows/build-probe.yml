@@ -52,6 +52,13 @@ jobs:
         working-directory: discovery-service/probe
         shell: bash
 
+      # golangci-lint from .golangci.yml (standard + bodyclose/errorlint/gosec);
+      # the image is pinned in the Makefile, docker ships with the runner.
+      - name: lint
+        run: make lint
+        working-directory: discovery-service/probe
+        shell: bash
+
       - name: Selftest against a throwaway discovery-service
         run: make integration
         working-directory: discovery-service/probe

@@ -134,7 +134,7 @@ func EncryptEndpoints(block cipher.Block, eps []*clientpb.Endpoint) ([][]byte, e
 		if len(data) >= bs*bs { // the size byte must fit
 			return nil, fmt.Errorf("endpoint proto too large")
 		}
-		data = append([]byte{byte(len(data))}, data...)
+		data = append([]byte{byte(len(data))}, data...) //nolint:gosec // len(data) < bs*bs == 256 guaranteed above
 		if len(data)%bs != 0 {
 			data = append(data, bytes.Repeat([]byte{0}, bs-len(data)%bs)...)
 		}
