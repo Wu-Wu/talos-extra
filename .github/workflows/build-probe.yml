@@ -183,6 +183,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # changelog needs the history since the previous tag
+
       - name: Download binaries
         uses: actions/download-artifact@v4
         with:
@@ -195,22 +199,38 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          TAG="${TAG#probe/}"
-          # heredoc without quotes so $-vars expand; escape markdown backticks
-          cat > notes.md <<EOF
-          discovery-probe \`${TAG}\` - a CLI for probing Talos Discovery Service
-          deployments (handshake, affiliate listing, live watch, selftest).
-
-          Container image for this release (multi-arch amd64+arm64):
-          - \`$IMAGE_GHCR:$TAG\`
-          - \`$IMAGE_GHCR:latest\`
-
-          Static binaries (linux/amd64, linux/arm64) are attached to this release.
-          EOF
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md
+          REL="${TAG#probe/}"
+          commit=$(git rev-list -n1 "$TAG")
+          # previous probe tag, empty for the initial release; the repo also
+          # carries installer tags, so restrict to the probe/ namespace
+          prev=$(git describe --tags --abbrev=0 --match 'probe/v*' "$commit^" 2>/dev/null || true)
+          date=$(git log -1 --format=%cs "$commit")   # tagged commit date, ISO
+          # notes are built with printf + git log --pretty only: no heredoc,
+          # so nothing in a commit subject can expand or inject.
+          # the path filter scopes the changelog to the probe: this repo also
+          # ships installer and discovery-service changes
+          {
+            printf '## discovery-probe %s (%s)\n\n' "$REL" "$date"
+            printf 'A CLI for probing Talos Discovery Service deployments: handshake, affiliate listing, live watch, selftest.\n\n'
+            printf '## Container image\n\nmulti-arch (amd64+arm64)\n\n'
+            printf -- '- `%s:%s`\n' "$IMAGE_GHCR" "$REL"
+            printf -- '- `%s:latest`\n\n' "$IMAGE_GHCR"
+            printf '## Static binaries\n\nlinux/amd64 and linux/arm64, attached to this release\n\n'
+            if [ -n "$prev" ]; then
+              printf '## Changes since `%s`\n\n' "${prev#probe/}"
+              git log --no-merges --pretty=format:'- %s (%h)' "$prev..$TAG" -- discovery-service/probe
+            else
+              printf '## Initial release\n\n'
+              git log --no-merges --pretty=format:'- %s (%h)' "$TAG" -- discovery-service/probe
+            fi
+            printf '\n'
+          } > notes.md
+          cat notes.md
+          # no git context needed further: gh gets an explicit -R
+          if gh release view "$REL" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$REL" -R "$GITHUB_REPOSITORY" --notes-file notes.md
           else
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "discovery-probe $TAG" --notes-file notes.md
+            gh release create "$REL" -R "$GITHUB_REPOSITORY" --title "discovery-probe $REL" --notes-file notes.md
           fi
         shell: bash
 
