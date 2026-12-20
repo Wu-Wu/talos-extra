@@ -1,4 +1,4 @@
-package main
+package probe
 
 // Affiliate payload crypto, mirroring siderolabs/discovery-client (the
 // library Talos nodes use to talk to the discovery service):
@@ -32,11 +32,11 @@ import (
 
 func joinComma(v []string) string { return strings.Join(v, ",") }
 
-// decoder decrypts affiliate payloads with the cluster secret.
-type decoder struct{ block cipher.Block }
+// Decoder decrypts affiliate payloads with the cluster secret.
+type Decoder struct{ block cipher.Block }
 
-// newDecoder builds a payload decoder from a base64 cluster secret.
-func newDecoder(secret string) (*decoder, error) {
+// NewDecoder builds a payload decoder from a base64 cluster secret.
+func NewDecoder(secret string) (*Decoder, error) {
 	key, err := base64.StdEncoding.DecodeString(secret)
 	if err != nil {
 		return nil, fmt.Errorf("--cluster-secret is not valid base64")
@@ -45,11 +45,11 @@ func newDecoder(secret string) (*decoder, error) {
 	if err != nil {
 		return nil, fmt.Errorf("--cluster-secret is not a valid AES key (want 16/24/32 bytes after base64)")
 	}
-	return &decoder{block: block}, nil
+	return &Decoder{block: block}, nil
 }
 
-// affiliateData decrypts and unmarshals the affiliate data blob.
-func (d *decoder) affiliateData(data []byte) (*clientpb.Affiliate, error) {
+// AffiliateData decrypts and unmarshals the affiliate data blob.
+func (d *Decoder) AffiliateData(data []byte) (*clientpb.Affiliate, error) {
 	gcm, err := cipher.NewGCMWithRandomNonce(d.block)
 	if err != nil {
 		return nil, fmt.Errorf("gcm: %w", err)
@@ -69,7 +69,7 @@ func (d *decoder) affiliateData(data []byte) (*clientpb.Affiliate, error) {
 }
 
 // endpoint decrypts and unmarshals one endpoint blob (AES-ECB blocks).
-func (d *decoder) endpoint(blob []byte) (*clientpb.Endpoint, error) {
+func (d *Decoder) endpoint(blob []byte) (*clientpb.Endpoint, error) {
 	bs := d.block.BlockSize()
 	if len(blob) == 0 || len(blob)%bs != 0 {
 		return nil, fmt.Errorf("endpoint blob length %d is not a positive multiple of the block size", len(blob))
@@ -89,8 +89,8 @@ func (d *decoder) endpoint(blob []byte) (*clientpb.Endpoint, error) {
 	return ep, nil
 }
 
-// endpoints decrypts a whole list of endpoint blobs.
-func (d *decoder) endpoints(blobs [][]byte) ([]*clientpb.Endpoint, error) {
+// Endpoints decrypts a whole list of endpoint blobs.
+func (d *Decoder) Endpoints(blobs [][]byte) ([]*clientpb.Endpoint, error) {
 	eps := make([]*clientpb.Endpoint, 0, len(blobs))
 	for _, b := range blobs {
 		ep, err := d.endpoint(b)
@@ -102,9 +102,9 @@ func (d *decoder) endpoints(blobs [][]byte) ([]*clientpb.Endpoint, error) {
 	return eps, nil
 }
 
-// encryptAffiliateData mirrors discovery-client's affiliate data encoding
+// EncryptAffiliateData mirrors discovery-client's affiliate data encoding
 // (GCM seal behind a random nonce). Used by selftest round-trips.
-func encryptAffiliateData(block cipher.Block, aff *clientpb.Affiliate) ([]byte, error) {
+func EncryptAffiliateData(block cipher.Block, aff *clientpb.Affiliate) ([]byte, error) {
 	gcm, err := cipher.NewGCMWithRandomNonce(block)
 	if err != nil {
 		return nil, fmt.Errorf("gcm: %w", err)
@@ -121,9 +121,9 @@ func encryptAffiliateData(block cipher.Block, aff *clientpb.Affiliate) ([]byte, 
 	return gcm.Seal(out, nonce, plain, nil), nil
 }
 
-// encryptEndpoints mirrors discovery-client's endpoint encoding (ECB blocks,
+// EncryptEndpoints mirrors discovery-client's endpoint encoding (ECB blocks,
 // size-prefixed, zero-padded) used by selftest round-trips.
-func encryptEndpoints(block cipher.Block, eps []*clientpb.Endpoint) ([][]byte, error) {
+func EncryptEndpoints(block cipher.Block, eps []*clientpb.Endpoint) ([][]byte, error) {
 	bs := block.BlockSize()
 	result := make([][]byte, 0, len(eps))
 	for _, ep := range eps {
@@ -146,8 +146,8 @@ func encryptEndpoints(block cipher.Block, eps []*clientpb.Endpoint) ([][]byte, e
 	return result, nil
 }
 
-// formatIP renders a netip-marshaled address, falling back to hex.
-func formatIP(raw []byte) string {
+// FormatIP renders a netip-marshaled address, falling back to hex.
+func FormatIP(raw []byte) string {
 	addr, ok := netip.AddrFromSlice(raw)
 	if !ok {
 		return "0x" + hex.EncodeToString(raw)
@@ -155,18 +155,20 @@ func formatIP(raw []byte) string {
 	return addr.Unmap().String()
 }
 
-func formatIPs(raws [][]byte) string {
+// FormatIPs renders a list of netip-marshaled addresses.
+func FormatIPs(raws [][]byte) string {
 	out := make([]string, 0, len(raws))
 	for _, r := range raws {
-		out = append(out, formatIP(r))
+		out = append(out, FormatIP(r))
 	}
 	return joinComma(out)
 }
 
-func formatEndpoints(eps []*clientpb.Endpoint) string {
+// FormatEndpoints renders decoded endpoints as host:port pairs.
+func FormatEndpoints(eps []*clientpb.Endpoint) string {
 	out := make([]string, 0, len(eps))
 	for _, ep := range eps {
-		out = append(out, net.JoinHostPort(formatIP(ep.GetIp()), strconv.Itoa(int(ep.GetPort()))))
+		out = append(out, net.JoinHostPort(FormatIP(ep.GetIp()), strconv.Itoa(int(ep.GetPort()))))
 	}
 	return joinComma(out)
 }

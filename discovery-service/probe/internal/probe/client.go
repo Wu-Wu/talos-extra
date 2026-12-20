@@ -1,4 +1,7 @@
-package main
+// Package probe implements the discovery-service client used by the
+// discovery-probe CLI: gRPC dial with private-CA support, the cluster RPC
+// surface and the Watch stream bookkeeping.
+package probe
 
 import (
 	"context"
@@ -8,7 +11,6 @@ import (
 	"net"
 	"os"
 	"strings"
-	"time"
 
 	pb "github.com/siderolabs/discovery-api/api/v1alpha1/server/pb"
 	"google.golang.org/grpc"
@@ -16,46 +18,17 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-// durationFlag accepts "30s", "2m" etc. with a default applied later.
-type durationFlag struct {
-	d     time.Duration
-	set   bool
-	value time.Duration // non-zero default
-}
-
-func (d *durationFlag) String() string { return d.get().String() }
-
-func (d *durationFlag) get() time.Duration {
-	if d.set {
-		return d.d
-	}
-	return d.value
-}
-
-func (d *durationFlag) Set(s string) error {
-	parsed, err := time.ParseDuration(s)
-	if err != nil {
-		return err
-	}
-	*d = durationFlag{d: parsed, set: true}
-	return nil
-}
-
-func newDuration(value time.Duration) durationFlag {
-	return durationFlag{value: value}
-}
-
-// client bundles the gRPC connection and the cluster API stub.
-type client struct {
+// Client bundles the gRPC connection and the cluster API stub.
+type Client struct {
 	conn    *grpc.ClientConn
 	cluster pb.ClusterClient
 }
 
-// dial connects to the endpoint. Accepted forms: "host", "host:port",
+// Dial connects to the endpoint. Accepted forms: "host", "host:port",
 // "https://host[:port]" (TLS, default port 443), "http://host[:port]" (h2c).
 // Default port is 443 for TLS and 3000 for plain text. caFile, when set,
 // replaces the system root store with the PEM certificate(s) it contains.
-func dial(endpoint string, forceInsecure bool, caFile string) (*client, error) {
+func Dial(endpoint string, forceInsecure bool, caFile string) (*Client, error) {
 	target, plain, err := parseEndpoint(endpoint, forceInsecure)
 	if err != nil {
 		return nil, err
@@ -80,7 +53,7 @@ func dial(endpoint string, forceInsecure bool, caFile string) (*client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", target, err)
 	}
-	return &client{conn: conn, cluster: pb.NewClusterClient(conn)}, nil
+	return &Client{conn: conn, cluster: pb.NewClusterClient(conn)}, nil
 }
 
 // loadRootCA reads one or more PEM certificates from the file into a root
@@ -123,13 +96,18 @@ func parseEndpoint(endpoint string, forceInsecure bool) (target string, plain bo
 	return target, plain, nil
 }
 
-func (c *client) close() { _ = c.conn.Close() }
+// Target returns the dialed endpoint (for status lines).
+func (c *Client) Target() string { return c.conn.Target() }
 
-// hello performs the Hello RPC and returns the response.
-func (c *client) hello(ctx context.Context, clusterID string) (*pb.HelloResponse, error) {
+// Close releases the connection.
+func (c *Client) Close() { _ = c.conn.Close() }
+
+// Hello performs the Hello RPC and returns the response. clientVersion is
+// reported to the service as-is.
+func (c *Client) Hello(ctx context.Context, clusterID, clientVersion string) (*pb.HelloResponse, error) {
 	resp, err := c.cluster.Hello(ctx, &pb.HelloRequest{
 		ClusterId:     clusterID,
-		ClientVersion: "discovery-probe " + version,
+		ClientVersion: clientVersion,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("Hello: %w", err)
@@ -137,8 +115,8 @@ func (c *client) hello(ctx context.Context, clusterID string) (*pb.HelloResponse
 	return resp, nil
 }
 
-// list returns the current affiliate snapshot of the cluster.
-func (c *client) list(ctx context.Context, clusterID string) ([]*pb.Affiliate, error) {
+// List returns the current affiliate snapshot of the cluster.
+func (c *Client) List(ctx context.Context, clusterID string) ([]*pb.Affiliate, error) {
 	resp, err := c.cluster.List(ctx, &pb.ListRequest{ClusterId: clusterID})
 	if err != nil {
 		return nil, fmt.Errorf("List: %w", err)
@@ -146,18 +124,31 @@ func (c *client) list(ctx context.Context, clusterID string) ([]*pb.Affiliate, e
 	return resp.GetAffiliates(), nil
 }
 
-// affiliateEvent is one join/leave observation derived from a Watch stream.
-type affiliateEvent struct {
+// AffiliateUpdate upserts one affiliate; the request is passed through
+// unmodified.
+func (c *Client) AffiliateUpdate(ctx context.Context, req *pb.AffiliateUpdateRequest) error {
+	_, err := c.cluster.AffiliateUpdate(ctx, req)
+	return err
+}
+
+// AffiliateDelete removes one affiliate.
+func (c *Client) AffiliateDelete(ctx context.Context, req *pb.AffiliateDeleteRequest) error {
+	_, err := c.cluster.AffiliateDelete(ctx, req)
+	return err
+}
+
+// Event is one join/leave observation derived from a Watch stream.
+type Event struct {
 	Added     bool // false = deleted
 	ID        string
 	DataLen   int
 	Endpoints int
-	aff       *pb.Affiliate // raw payload, for optional decoding
+	Aff       *pb.Affiliate // raw payload, for optional decoding
 }
 
-// openWatch starts the Watch stream; the first stream message is the full
+// OpenWatch starts the Watch stream; the first stream message is the full
 // snapshot, subsequent ones are deltas.
-func (c *client) openWatch(ctx context.Context, clusterID string) (pb.Cluster_WatchClient, error) {
+func (c *Client) OpenWatch(ctx context.Context, clusterID string) (pb.Cluster_WatchClient, error) {
 	stream, err := c.cluster.Watch(ctx, &pb.WatchRequest{ClusterId: clusterID})
 	if err != nil {
 		return nil, fmt.Errorf("Watch: %w", err)
@@ -165,26 +156,31 @@ func (c *client) openWatch(ctx context.Context, clusterID string) (pb.Cluster_Wa
 	return stream, nil
 }
 
-// watchState tracks affiliates to turn Watch messages into events.
-type watchState struct {
+// WatchState tracks affiliates to turn Watch messages into events.
+type WatchState struct {
 	affiliates map[string]*pb.Affiliate
 	first      bool
 }
 
-func newWatchState() *watchState {
-	return &watchState{affiliates: map[string]*pb.Affiliate{}, first: true}
+// NewWatchState returns an empty tracker.
+func NewWatchState() *WatchState {
+	return &WatchState{affiliates: map[string]*pb.Affiliate{}, first: true}
 }
 
-// apply folds one WatchResponse into the state and returns the events it
+// First reports whether no message has been applied yet (i.e. the next
+// Apply folds the initial snapshot).
+func (s *WatchState) First() bool { return s.first }
+
+// Apply folds one WatchResponse into the state and returns the events it
 // produced (for the snapshot message: the whole set as joins).
-func (s *watchState) apply(resp *pb.WatchResponse) []affiliateEvent {
-	var events []affiliateEvent
+func (s *WatchState) Apply(resp *pb.WatchResponse) []Event {
+	var events []Event
 
 	if resp.GetDeleted() {
 		for _, a := range resp.GetAffiliates() {
 			if _, live := s.affiliates[a.GetId()]; live {
 				delete(s.affiliates, a.GetId())
-				events = append(events, affiliateEvent{ID: a.GetId()})
+				events = append(events, Event{ID: a.GetId()})
 			}
 		}
 		return events
@@ -192,12 +188,12 @@ func (s *watchState) apply(resp *pb.WatchResponse) []affiliateEvent {
 
 	for _, a := range resp.GetAffiliates() {
 		s.affiliates[a.GetId()] = a
-		events = append(events, affiliateEvent{
+		events = append(events, Event{
 			Added:     true,
 			ID:        a.GetId(),
 			DataLen:   len(a.GetData()),
 			Endpoints: len(a.GetEndpoints()),
-			aff:       a,
+			Aff:       a,
 		})
 	}
 	if s.first {
@@ -206,4 +202,5 @@ func (s *watchState) apply(resp *pb.WatchResponse) []affiliateEvent {
 	return events
 }
 
-func (s *watchState) count() int { return len(s.affiliates) }
+// Count returns the number of live affiliates.
+func (s *WatchState) Count() int { return len(s.affiliates) }
