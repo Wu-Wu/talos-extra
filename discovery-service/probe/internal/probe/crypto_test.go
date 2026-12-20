@@ -1,4 +1,4 @@
-package main
+package probe
 
 import (
 	"bytes"
@@ -11,24 +11,24 @@ import (
 	clientpb "github.com/siderolabs/discovery-api/api/v1alpha1/client/pb"
 )
 
-func testDecoder(t *testing.T) *decoder {
+func testDecoder(t *testing.T) *Decoder {
 	t.Helper()
 	key := make([]byte, 32)
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &decoder{block: block}
+	return &Decoder{block: block}
 }
 
 func TestNewDecoder(t *testing.T) {
-	if _, err := newDecoder("not base64 !!"); err == nil {
+	if _, err := NewDecoder("not base64 !!"); err == nil {
 		t.Fatal("expected base64 error")
 	}
-	if _, err := newDecoder(base64.StdEncoding.EncodeToString(make([]byte, 31))); err == nil {
+	if _, err := NewDecoder(base64.StdEncoding.EncodeToString(make([]byte, 31))); err == nil {
 		t.Fatal("expected AES key size error")
 	}
-	d, err := newDecoder(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	d, err := NewDecoder(base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	if err != nil || d == nil {
 		t.Fatalf("valid secret: %v", err)
 	}
@@ -49,11 +49,11 @@ func TestAffiliateDataRoundTrip(t *testing.T) {
 			Address:   netip.MustParseAddr("169.254.1.1").AsSlice(),
 		},
 	}
-	blob, err := encryptAffiliateData(d.block, want)
+	blob, err := EncryptAffiliateData(d.block, want)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := d.affiliateData(blob)
+	got, err := d.AffiliateData(blob)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +61,11 @@ func TestAffiliateDataRoundTrip(t *testing.T) {
 		got.GetNodeId() != want.NodeId || got.GetOperatingSystem() != want.OperatingSystem {
 		t.Fatalf("scalar fields mismatch: %+v", got)
 	}
-	if formatIPs(got.GetAddresses()) != "10.0.0.1,2001:db8::42" {
-		t.Fatalf("addresses = %q", formatIPs(got.GetAddresses()))
+	if FormatIPs(got.GetAddresses()) != "10.0.0.1,2001:db8::42" {
+		t.Fatalf("addresses = %q", FormatIPs(got.GetAddresses()))
 	}
 	if got.GetKubespan().GetPublicKey() != "pubkey" ||
-		formatIP(got.GetKubespan().GetAddress()) != "169.254.1.1" {
+		FormatIP(got.GetKubespan().GetAddress()) != "169.254.1.1" {
 		t.Fatalf("kubespan mismatch: %+v", got.GetKubespan())
 	}
 
@@ -74,7 +74,7 @@ func TestAffiliateDataRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&decoder{block: block2}).affiliateData(blob); err == nil {
+	if _, err := (&Decoder{block: block2}).AffiliateData(blob); err == nil {
 		t.Fatal("expected auth failure with a different key")
 	}
 }
@@ -85,16 +85,16 @@ func TestEndpointRoundTrip(t *testing.T) {
 		{Ip: netip.MustParseAddr("203.0.113.9").AsSlice(), Port: 51820},
 		{Ip: netip.MustParseAddr("2001:db8::1").AsSlice(), Port: 443},
 	}
-	blobs, err := encryptEndpoints(d.block, want)
+	blobs, err := EncryptEndpoints(d.block, want)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := d.endpoints(blobs)
+	got, err := d.Endpoints(blobs)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if formatEndpoints(got) != "203.0.113.9:51820,[2001:db8::1]:443" {
-		t.Fatalf("endpoints = %q", formatEndpoints(got))
+	if FormatEndpoints(got) != "203.0.113.9:51820,[2001:db8::1]:443" {
+		t.Fatalf("endpoints = %q", FormatEndpoints(got))
 	}
 }
 
@@ -119,7 +119,7 @@ func TestEndpointRejectsMalformed(t *testing.T) {
 }
 
 func TestFormatIPFallback(t *testing.T) {
-	if got := formatIP([]byte{1, 2, 3}); got != "0x010203" {
+	if got := FormatIP([]byte{1, 2, 3}); got != "0x010203" {
 		t.Fatalf("fallback = %q", got)
 	}
 }

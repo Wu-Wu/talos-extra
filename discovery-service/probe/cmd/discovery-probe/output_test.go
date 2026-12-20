@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"encoding/base64"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -8,7 +11,29 @@ import (
 
 	clientpb "github.com/siderolabs/discovery-api/api/v1alpha1/client/pb"
 	pb "github.com/siderolabs/discovery-api/api/v1alpha1/server/pb"
+
+	"github.com/Wu-Wu/talos-extra/discovery-service/probe/internal/probe"
 )
+
+// zeroKeyDecoder builds a decoder over the all-zero 32-byte key, matching
+// the fixture encryption below.
+func zeroKeyDecoder(t *testing.T) *probe.Decoder {
+	t.Helper()
+	d, err := probe.NewDecoder(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func zeroKeyBlock(t *testing.T) cipher.Block {
+	t.Helper()
+	b, err := aes.NewCipher(make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
 
 // Talos affiliate IDs are ~44 chars; the old fixed %-40s column shifted every
 // numeric column for them.
@@ -43,9 +68,9 @@ func TestTableLinesFitLongIDs(t *testing.T) {
 }
 
 // affiliateFixtureFor encrypts a minimal affiliate and returns the blob.
-func affiliateFixtureFor(t *testing.T, d *decoder, id, hostname, mtype, ip string) []byte {
+func affiliateFixtureFor(t *testing.T, block cipher.Block, id, hostname, mtype, ip string) []byte {
 	t.Helper()
-	blob, err := encryptAffiliateData(d.block, &clientpb.Affiliate{
+	blob, err := probe.EncryptAffiliateData(block, &clientpb.Affiliate{
 		NodeId:      id,
 		Hostname:    hostname,
 		MachineType: mtype,
@@ -58,8 +83,8 @@ func affiliateFixtureFor(t *testing.T, d *decoder, id, hostname, mtype, ip strin
 }
 
 func TestDecodedTableLines(t *testing.T) {
-	d := testDecoder(t)
-	aff := affiliateFixtureFor(t, d, "node-x", "host-x", "controlplane", "10.0.0.5")
+	d := zeroKeyDecoder(t)
+	aff := affiliateFixtureFor(t, zeroKeyBlock(t), "node-x", "host-x", "controlplane", "10.0.0.5")
 	lines := decodedTableLines([]*pb.Affiliate{
 		{Id: "node-x", Data: aff},
 		{Id: "node-y", Data: []byte{1, 2, 3}}, // undecodable

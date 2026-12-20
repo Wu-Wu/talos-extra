@@ -20,7 +20,7 @@ linux: $(BINARIES)
 
 bin/discovery-probe-linux-%:
 	mkdir -p bin
-	$(RUN) env GOOS=linux GOARCH=$* go build -trimpath -ldflags '$(LDFLAGS)' -o $@ .
+	$(RUN) env GOOS=linux GOARCH=$* go build -trimpath -ldflags '$(LDFLAGS)' -o $@ ./cmd/discovery-probe
 
 test:
 	$(RUN) go test ./...
