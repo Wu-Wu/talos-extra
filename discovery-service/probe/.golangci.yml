@@ -14,6 +14,12 @@ linters:
         - fmt.Fprint
         - fmt.Fprintf
         - fmt.Fprintln
+    gosec:
+      excludes:
+        # The one file path this program opens is --ca-file: an operator
+        # command-line argument, never request input, so "file inclusion
+        # via variable" does not apply.
+        - G304
   exclusions:
     rules:
       # Test fixtures legitimately use unchecked cleanup calls and

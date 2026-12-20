@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -62,7 +63,7 @@ func followWatch(c *probe.Client, common *commonFlags, dec *probe.Decoder, limit
 	fmt.Printf("watching %s (cluster %s)\n", c.Target(), common.clusterID)
 	for {
 		resp, err := stream.Recv()
-		if err == io.EOF || err == context.Canceled {
+		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
 			fmt.Printf("watch closed after %s (%d affiliate(s) live)\n",
 				time.Since(start).Round(time.Second), state.Count())
 			return nil
