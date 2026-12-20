@@ -14,7 +14,7 @@ Create `compose.yml` file with contents:
 ```yaml
 services:
   discovery:
-    image: ghcr.io/siderolabs/discovery-service:v1.1.3
+    image: ghcr.io/siderolabs/discovery-service:v1.1.5
     container_name: discovery
     hostname: discovery
     command:

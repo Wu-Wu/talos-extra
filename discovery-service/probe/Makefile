@@ -48,7 +48,7 @@ integration:
 	-docker network rm $(NETWORK) 2>/dev/null
 	docker network create $(NETWORK)
 	docker run -d --name $(DISCOVERY) --network $(NETWORK) \
-		ghcr.io/siderolabs/discovery-service:v1.1.3 --addr=:3000 --metrics-addr=:9090
+		ghcr.io/siderolabs/discovery-service:v1.1.5 --addr=:3000 --metrics-addr=:9090
 	docker run --rm --network $(NETWORK) \
 		-e DISCOVERY_ENDPOINT=http://$(DISCOVERY):3000 \
 		-v $(PWD):/src -w /src -v talos-extra-probe-gomod:/go/pkg/mod \
