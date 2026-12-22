@@ -26,7 +26,8 @@ MEMINFO_SOURCES="${MEMINFO_SOURCES:-${REGISTRY}/talos/meminfo-service}"
 # rejected by docker as inconsistent. Upstream retagged iscsi-tools:v0.2.0
 # with a build against a newer base (NEEDED libcrypto.so.4) and that broke
 # iSCSI on Talos v1.13 nodes. The digests below are the official extension
-# set for Talos v1.14.7 - after bumping the Talos version, regenerate them
+# set for Talos v1.14.7 through v1.14.9 (verified identical across the
+# patch series) - after bumping the Talos version, regenerate them
 # from ghcr.io/siderolabs/extensions:v<ver> (image-digests file inside that
 # image).
 EXTENSIONS=(
@@ -49,7 +50,7 @@ extensions listed in the script, then push it to the registry.
 
 Arguments:
   VERSION            Talos version to build, optionally with an image
-                     revision suffix -rN (default: v1.14.7). The -rN suffix
+                     revision suffix -rN (default: v1.14.9). The -rN suffix
                      only changes the image tag; the Talos build is the base
                      vX.Y.Z (e.g. v1.13.13-r1 = revision 1 of the v1.13.13
                      installer image).
@@ -107,7 +108,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 
-TALOS_VERSION="${TALOS_VERSION:-v1.14.7}"
+TALOS_VERSION="${TALOS_VERSION:-v1.14.9}"
 # IMAGE_TAG is the tag of the built image; a trailing -rN is an image
 # revision on top of the base Talos version (stripped for the imager).
 IMAGE_TAG="${TALOS_VERSION}"
